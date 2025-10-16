@@ -277,14 +277,19 @@ class EpicsMotor(Device, PositionerBase):
 
         if was_moving and not self._moving:
             success = True
+            exc = None
             # Check if we are moving towards the low limit switch
             if self.direction_of_travel.get() == 0:
                 if self.low_limit_switch.get(use_monitor=False) == 1:
                     success = False
+                    exc = RuntimeError(
+                        f"Motor {self.name} hit the low limit switch during motion")
             # No, we are going to the high limit switch
             else:
                 if self.high_limit_switch.get(use_monitor=False) == 1:
                     success = False
+                    exc = RuntimeError(
+                        f"Motor {self.name} hit the high limit switch during motion")
 
             # Check the severity of the alarm field after motion is complete.
             # If there is any alarm at all warn the user, and if the alarm is
@@ -302,6 +307,10 @@ class EpicsMotor(Device, PositionerBase):
                         severity,
                     )
                     success = False
+                    exc = RuntimeError(
+                        f"Motor {self.name} is in an alarm state "
+                        f"status={status} severity={severity}"
+                    )
                 else:
                     self.log.warning(
                         "Motor %s raised an alarm during motion "
@@ -310,7 +319,7 @@ class EpicsMotor(Device, PositionerBase):
                         status,
                         severity,
                     )
-            self._done_moving(success=success, timestamp=timestamp, value=value)
+            self._done_moving(success=success, timestamp=timestamp, value=value, exception=exc)
 
     @property
     def report(self):

@@ -8,7 +8,7 @@ from .ophydobj import Kind, OphydObject
 from .status import MoveStatus, StatusBase
 from .status import wait as status_wait
 from .utils.epics_pvs import data_shape, data_type
-from .utils.errors import LimitError
+from .utils.errors import LimitError, UnknownStatusFailure
 
 logger = logging.getLogger(__name__)
 
@@ -206,7 +206,15 @@ class PositionerBase(OphydObject):
             status.add_callback(functools.partial(moved_cb, obj=self))
             # the status object will run this callback when finished
 
-        self.subscribe(status._finished, event_type=self._SUB_REQ_DONE, run=False)
+        def set_status(obj, *, success, timestamp=None, exception=None, **kwargs):
+            if success:
+                status.set_finished()
+            else:
+                if exception is None:
+                    exception = UnknownStatusFailure(
+                        f"{self.name} failed to move to {position}")
+                status.set_exception(exception)
+        self.subscribe(set_status, event_type=self._SUB_REQ_DONE, run=False)
 
         return status
 
@@ -216,7 +224,7 @@ class PositionerBase(OphydObject):
             self._run_subs(sub_type=self.SUB_DONE, timestamp=timestamp, value=value)
 
         self._run_subs(
-            sub_type=self._SUB_REQ_DONE, success=success, timestamp=timestamp
+            sub_type=self._SUB_REQ_DONE, success=success, timestamp=timestamp, **kwargs
         )
         self._reset_sub(self._SUB_REQ_DONE)
 
